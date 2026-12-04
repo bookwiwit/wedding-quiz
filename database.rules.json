@@ -1,0 +1,42 @@
+{
+  "rules": {
+    "keys": {
+      "$room": {
+        ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 64"
+      }
+    },
+    "hosts": {
+      "$room": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && newData.val() === root.child('keys').child($room).val()"
+        }
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": true,
+        ".write": "auth != null && root.child('hosts').child($room).child(auth.uid).exists()",
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20",
+            "name": { ".validate": true },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "answers": {
+          "$qid": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('rooms').child($room).child('players').child($uid).exists() && root.child('rooms').child($room).child('state').child('phase').val() === 'q' && root.child('rooms').child($room).child('state').child('qid').val() === $qid && now <= root.child('rooms').child($room).child('state').child('startAt').val() + root.child('rooms').child($room).child('state').child('limit').val() + 2000",
+              ".validate": "newData.hasChildren(['c', 'at']) && newData.child('c').isNumber() && newData.child('c').val() >= 0 && newData.child('c').val() <= 3 && newData.child('at').val() === now",
+              "c": { ".validate": true },
+              "at": { ".validate": true },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}

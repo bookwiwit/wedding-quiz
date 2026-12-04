@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>จอใหญ่ · ควิซงานแต่ง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<style>body{background:radial-gradient(120% 90% at 50% -10%,#fff4f7 0%,#fbdde6 45%,#f4c2d0 100%) fixed}</style>
+</head>
+<body>
+<div class="offline" id="off">จอใหญ่หลุดการเชื่อมต่อ กำลังต่อใหม่…</div>
+<div class="screen"><div class="stage"><div class="hin" id="host"><p class="msg">กำลังเชื่อมต่อ…</p></div></div></div>
+<button class="btn ghost fs" id="fs" type="button">เต็มจอ</button>
+<script src="config.js"></script>
+<script src="questions.enc.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-database-compat.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { C, COL, esc, $, ico, coupleHTML, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
+const el = $('host');
+let S, Q, A, room = null, revealing = null, allSince = 0;
+const seen = new Map();
+
+const test = new URLSearchParams(location.search).get('test');
+const guestURL = location.origin + location.pathname.replace(/[^/]*$/, '') + (test ? '?test=' + encodeURIComponent(test) : '');
+const QR = (() => { const q = qrcode(0, 'M'); q.addData(guestURL); q.make(); return q.createSvgTag({ scalable: true, margin: 0 }); })();
+const shortURL = guestURL.replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/\?.*$/, '');
+
+function render() {
+  const st = (room && room.state) || { phase: 'lobby' }, qi = st.qi, n = playerCount(room);
+  if (st.phase === 'lobby') {
+    const P = (room && room.players) || {}, now = Date.now();
+    const list = Object.keys(P).map(u => ({ u, name: P[u].name, at: P[u].at || 0 })).sort((a, b) => b.at - a.at);
+    list.forEach(p => { if (!seen.has(p.u)) seen.set(p.u, now); });
+    return paint(el, `<div class="lobby"><div><p class="hs" style="text-align:center;margin-bottom:1.2cqw">สแกนเพื่อร่วมสนุก</p><div class="qr">${QR}</div><p class="url">${esc(shortURL)}</p></div>
+      <div><div class="couple">${coupleHTML()}</div><p class="count"><b>${n}</b> คนพร้อมเล่นแล้ว</p>
+      <div class="chips">${list.map(p => `<span class="chip${now - seen.get(p.u) < 1500 ? ' new' : ''}">${esc(p.name)}</span>`).join('')}</div></div></div>`);
+  }
+  const q = Q[qi];
+  if (st.phase === 'q' || st.phase === 'reveal') {
+    const rv = st.phase === 'reveal';
+    let mid;
+    if (rv) {
+      const cnt = q.c.map(() => 0), a = (room.answers && room.answers[qi]) || {}, P = room.players || {};
+      Object.keys(a).forEach(u => { if (P[u] && cnt[a[u].c] !== undefined) cnt[a[u].c]++; });
+      const mx = Math.max(1, ...cnt);
+      mid = `<div class="bars">${cnt.map((c, i) => `<div class="bar${i !== q.a ? ' dim' : ''}"><span>${c}</span><i style="height:${c / mx * 100}%;background:${COL[i]}"></i></div>`).join('')}</div>`;
+    } else {
+      mid = `<div class="clock"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#ffffffb3" stroke-width="8"/><circle id="rg" cx="50" cy="50" r="44" fill="none" stroke="#b76e79" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg><span id="tm"></span></div>
+        <div class="answered"><span id="cnt">0</span>/${n}<small>ตอบแล้ว</small></div>`;
+    }
+    paint(el, `<div class="htop"><span>ข้อ ${qi + 1} จาก ${Q.length}</span><span>${rv ? 'เฉลย' : ''}</span></div>
+      <h2 class="hq">${esc(q.q)}</h2><div class="mid">${mid}</div>
+      <div class="tiles">${q.c.map((c, i) => `<div class="tile${rv && i !== q.a ? ' dim' : ''}" style="background:${COL[i]}">${ico(i)}<span>${esc(c)}</span>${rv && i === q.a ? '<span class="n">ถูกต้อง</span>' : ''}</div>`).join('')}</div>`);
+    return tick();
+  }
+  const rows = standings(room, qi);
+  if (st.phase === 'board') {
+    const row = (p, i) => `<div class="row"><span class="r">${i + 1}</span><span class="nm">${esc(p.name)}</span><span class="g">${p.gain ? '+' + p.gain : ''}</span><span class="s">${p.score.toLocaleString()}</span></div>`;
+    return paint(el, `<div class="htop"><span>อันดับหลังข้อ ${qi + 1}</span><span>${qi < Q.length - 1 ? 'เหลืออีก ' + (Q.length - 1 - qi) + ' ข้อ' : 'ข้อสุดท้ายแล้ว'}</span></div>
+      <h2 class="hq" style="color:var(--rose)">ใครนำอยู่ตอนนี้</h2><div class="mid"><div class="board">${rows.slice(0, 5).map(row).join('') || '<p class="msg">ยังไม่มีผู้เล่น</p>'}</div></div>`);
+  }
+  const H = [100, 74, 54], M = ['#e9c46a', '#ffffff', '#e7b19a'];
+  return paint(el, `<h2 class="hq" style="color:var(--rose)">${esc(C.thanks || 'ขอบคุณที่มาร่วมงาน')}</h2>
+    <div class="couple" style="justify-content:center;font-size:3.4cqw">${coupleHTML()}</div>
+    <div class="podium">${[1, 0, 2].map(k => { const p = rows[k]; if (!p) return '<div class="pod"></div>'; return `<div class="pod"><div class="nm">${esc(p.name)}</div><div class="s">${p.score.toLocaleString()} คะแนน</div><div class="blk" style="height:${H[k] * 0.22}cqw;background:${M[k]}">${k + 1}</div></div>`; }).join('')}</div>`);
+}
+
+function tick() {
+  if (!room || !room.state) return;
+  const st = room.state;
+  if (st.phase !== 'q' || typeof st.startAt !== 'number') return;
+  const left = Math.max(0, st.startAt + st.limit - S.now()), n = answeredCount(room, st.qi), p = playerCount(room);
+  const tm = $('tm'), rg = $('rg'), cnt = $('cnt');
+  if (tm) tm.textContent = Math.ceil(left / 1000);
+  if (rg) rg.setAttribute('stroke-dashoffset', (276.5 * (1 - left / st.limit)).toFixed(1));
+  if (cnt) cnt.textContent = n;
+  // reveal when time is up, or shortly after everyone has answered
+  const all = p > 0 && n >= p;
+  if (all && !allSince) allSince = Date.now();
+  if (!all) allSince = 0;
+  if ((left === 0 || (all && Date.now() - allSince > 800)) && revealing !== st.startAt) {
+    revealing = st.startAt;
+    A.reveal(st.qi).catch(() => { revealing = null; });
+  }
+}
+
+$('fs').addEventListener('click', () => { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); keepAwake(); });
+document.addEventListener('fullscreenchange', () => { $('fs').style.display = document.fullscreenElement ? 'none' : ''; });
+let idle; document.addEventListener('mousemove', () => { document.body.classList.remove('hide-cursor'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('hide-cursor'), 3000); });
+
+openHost().then(h => {
+  S = h.S; Q = h.Q; A = actions(S, Q, h.base);
+  S.onConn(ok => $('off').classList.toggle('on', !ok));
+  S.on(h.base, v => { room = v || {}; render(); });
+  setInterval(tick, 200);
+  keepAwake();
+}).catch(e => paint(el, `<p class="msg">${esc(errorText(e))}</p>`));
+}
+</script>
+</body>
+</html>

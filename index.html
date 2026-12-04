@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbdde6">
+<title>ควิซงานแต่ง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="offline" id="off">กำลังเชื่อมต่อใหม่…</div>
+<main class="app" id="app"><div class="center"><p class="muted">กำลังโหลด…</p></div></main>
+<script src="config.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-database-compat.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { C, COL, esc, $, arr, ico, coupleHTML, makeStore, standings, playerCount, paint, errorText } = Quiz;
+const app = $('app');
+let S = null, room = null, me = null, pending = null, sendErr = null, editing = false;
+const base = `rooms/${C.room}`;
+
+function render() {
+  const st = (room && room.state) || { phase: 'lobby' };
+  const P = (room && room.players) || {};
+  me = P[S.uid] || null;
+  if (!me || editing) return paint(app, joinView()) && bindJoin();
+  const ph = st.phase, qi = st.qi;
+  if (ph === 'lobby') return paint(app, `<div class="center"><div class="couple">${coupleHTML()}</div><h3>สวัสดี ${esc(me.name)}</h3>
+    <p class="muted">เข้าห้องแล้ว ชื่อของคุณขึ้นบนจอใหญ่แล้ว<br>รอพิธีกรเริ่มเกมได้เลย</p>
+    <button class="mini" id="rename" type="button">เปลี่ยนชื่อ</button></div>`) && bindRename();
+  const cur = room.cur ? Object.assign({}, room.cur, { c: arr(room.cur.c) }) : {};
+  const mine = room.answers && room.answers[qi] && room.answers[qi][S.uid];
+  if (ph === 'q') {
+    if (cur.qi !== qi) return paint(app, `<div class="center"><p class="muted">กำลังโหลดคำถาม…</p></div>`);
+    const picked = mine ? mine.c : (pending && pending.s === st.startAt ? pending.c : null);
+    const late = S.now() > st.startAt + st.limit;
+    if (picked === null && sendErr === st.startAt) return paint(app, `${topBar(st)}<div class="center"><h3>ส่งไม่ทัน</h3><p class="muted">ข้อนี้หมดเวลาแล้ว รอดูเฉลยบนจอใหญ่นะ</p></div>`);
+    if (picked === null && late) return paint(app, `${topBar(st)}<div class="center"><h3>หมดเวลา</h3><p class="muted">รอดูเฉลยบนจอใหญ่นะ</p></div>`);
+    if (picked === null) {
+      paint(app, `${topBar(st)}<p class="pq">${esc(cur.q)}</p>
+        <div class="picks${cur.c.length <= 2 ? ' n2' : ''}">${cur.c.map((c, i) => `<button class="pick" type="button" data-i="${i}" style="background:${COL[i]}">${ico(i)}<span>${esc(c)}</span></button>`).join('')}</div>`)
+        && app.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => answer(qi, +b.dataset.i)));
+      return;
+    }
+    return paint(app, `${topBar(st)}<div class="center"><div class="chosen" style="background:${COL[picked]}">${ico(picked)}</div>
+      <h3>ส่งคำตอบแล้ว</h3><p class="muted">${mine && room.starts ? `ตอบใน ${((mine.at - room.starts[qi]) / 1000).toFixed(1)} วินาที ` : ''}รอเพื่อน ๆ ก่อนนะ</p></div>`);
+  }
+  const rows = standings(room, qi), rk = rows.findIndex(r => r.uid === S.uid) + 1, mr = rows[rk - 1] || { score: 0, gain: 0 };
+  if (ph === 'reveal') {
+    const a = room.reveal && room.reveal[qi];
+    if (a === undefined || a === null) return paint(app, `<div class="center"><p class="muted">กำลังเฉลย…</p></div>`);
+    const ok = mine && mine.c === a;
+    return paint(app, `<div class="center res ${ok ? 'ok' : 'no'}">${ok ? '<svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>'}
+      <h3>${ok ? 'ถูกต้อง!' : mine ? 'ยังไม่ถูกนะ' : 'ไม่ได้ตอบข้อนี้'}</h3><p class="big">+${ok ? mr.gain : 0}</p>
+      <p style="margin:0">คำตอบคือ “${esc(cur.c ? cur.c[a] : '')}”</p></div>
+      <p class="muted" style="text-align:center">ตอนนี้อยู่อันดับที่ ${rk} จาก ${rows.length} คน</p>`);
+  }
+  if (ph === 'board') return paint(app, `<div class="center"><p class="muted">อันดับของคุณ</p><p class="big" style="font-size:80px">${rk}</p>
+    <p class="muted">จาก ${rows.length} คน · ${mr.score.toLocaleString()} คะแนน</p></div>`);
+  return paint(app, `<div class="center"><div class="couple">${coupleHTML()}</div><h3>จบเกมแล้ว</h3><p class="big">อันดับ ${rk}</p>
+    <p class="muted">${mr.score.toLocaleString()} คะแนน${rk <= 3 ? '<br>ยินดีด้วย! รอพิธีกรเรียกขึ้นรับรางวัลนะ' : '<br>ขอบคุณที่ร่วมสนุกด้วยกัน'}</p></div>`);
+}
+function topBar(st) {
+  return `<div class="top"><span>ข้อ ${st.qi + 1}/${st.total}</span><span id="tl"></span></div><div class="pbar"><i id="tb"></i></div>`;
+}
+function joinView() {
+  return `<div class="center"><div class="couple">${coupleHTML()}</div><p class="muted">${esc(C.thanks || '')}</p></div>
+    <form id="jf" style="display:flex;flex-direction:column;gap:10px" autocomplete="off">
+      <label for="nm">ชื่อที่จะขึ้นบนจอใหญ่</label>
+      <input id="nm" maxlength="20" placeholder="เช่น ป้าแดง หรือ ทีมเพื่อนเจ้าสาว" value="${me ? esc(me.name) : ''}" required>
+      <button class="btn" type="submit" id="jb">${me ? 'บันทึกชื่อ' : 'เข้าร่วมเกม'}</button>
+      <p class="muted" id="jerr" style="text-align:center"></p>
+    </form>`;
+}
+function bindJoin() {
+  $('jf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('nm').value.trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!name) return;
+    $('jb').disabled = true;
+    try {
+      await S.set(`${base}/players/${S.uid}`, me ? { name, at: me.at || 0 } : { name, at: S.TS });
+      editing = false; render();
+    } catch (err) { $('jb').disabled = false; $('jerr').textContent = 'บันทึกไม่สำเร็จ ลองอีกครั้ง'; }
+  });
+}
+function bindRename() { $('rename').addEventListener('click', () => { editing = true; render(); }); }
+async function answer(qi, c) {
+  const s = room.state.startAt;
+  if (pending && pending.s === s) return;
+  pending = { s, c }; render();
+  try { await S.set(`${base}/answers/${qi}/${S.uid}`, { c, at: S.TS }); }
+  catch (e) { pending = null; sendErr = s; render(); }
+}
+function tick() {
+  if (!room || !room.state) return;
+  const st = room.state;
+  if (st.phase !== 'q' || typeof st.startAt !== 'number') return;
+  const left = Math.max(0, st.startAt + st.limit - S.now());
+  const tl = $('tl'), tb = $('tb');
+  if (tl) tl.textContent = Math.ceil(left / 1000) + ' วินาที';
+  if (tb) tb.style.width = (left / st.limit * 100) + '%';
+  if (left === 0) render();
+}
+
+makeStore().then(store => {
+  S = store;
+  S.onConn(ok => $('off').classList.toggle('on', !ok));
+  S.on(base, v => { room = v || {}; render(); });
+  setInterval(tick, 200);
+}).catch(e => paint(app, `<div class="center"><div class="err">${esc(errorText(e))}</div></div>`));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbdde6">
+<meta name="robots" content="noindex">
+<title>รีโมตพิธีกร · ควิซงานแต่ง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="offline" id="off">กำลังเชื่อมต่อใหม่…</div>
+<main class="app" id="app"><div class="center"><p class="muted">กำลังเชื่อมต่อ…</p></div></main>
+<script src="config.js"></script>
+<script src="questions.enc.js"></script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-database-compat.js"></script>
+<script src="assets/core.js"></script>
+<script>
+{
+const { C, COL, esc, $, ico, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
+const app = $('app');
+let S, Q, A, room = null, busy = null, arm = null, revealing = null, allSince = 0, menuOpen = false;
+const stKey = st => st ? st.phase + ':' + st.qi + ':' + st.startAt : '';
+
+const PH = { lobby: 'รอแขก', q: 'กำลังตอบ', reveal: 'เฉลย', board: 'อันดับ', final: 'จบเกม' };
+function render() {
+  const st = (room && room.state) || { phase: 'lobby', qi: 0 }, qi = st.qi, n = playerCount(room), q = Q[qi];
+  if (busy && busy !== stKey(st)) busy = null;
+  const head = `<div class="top"><span>รีโมตพิธีกร</span><span class="tag">${st.phase === 'lobby' || st.phase === 'final' ? PH[st.phase] : 'ข้อ ' + (qi + 1) + '/' + Q.length + ' · ' + PH[st.phase]}</span></div>`;
+  const ansCard = `<div class="ans" style="background:${COL[q.a]}">${ico(q.a)}<span>${esc(q.c[q.a])}</span></div>`;
+  let body = '', go = null;
+  if (st.phase === 'lobby') {
+    const P = (room && room.players) || {};
+    const list = Object.keys(P).map(u => ({ u, name: P[u].name, at: P[u].at || 0 })).sort((a, b) => b.at - a.at);
+    body = `<div class="card"><p class="k">แขกเข้าห้องแล้ว</p><p class="v">${n} คน</p></div>
+      <p class="muted">ให้แขกสแกน QR บนจอใหญ่ พอคนพร้อมแล้วกดเริ่มได้เลย เกมมีทั้งหมด ${Q.length} ข้อ ข้อละ ${Math.round(st.limit / 1000 || C.seconds)} วินาที</p>
+      ${list.length ? `<ul class="lst">${list.map(p => `<li><span class="nm">${esc(p.name)}</span>${btnArm('kick:' + p.u, 'ลบ', 'ยืนยันลบ', 'mini')}</li>`).join('')}</ul>` : ''}`;
+    go = ['start:0', 'เริ่มเกม'];
+  } else if (st.phase === 'q') {
+    body = `<div class="card"><p class="k">คำถามบนจอ</p><p class="v" style="font-size:20px">${esc(q.q)}</p></div>
+      <div class="card"><div class="top"><span>ตอบแล้ว <span id="an">0</span>/${n}</span><span id="tl"></span></div><div class="pbar" style="margin-top:8px;background:var(--line)"><i id="ab" style="width:0"></i></div></div>
+      <p class="muted">เฉลย (แขกไม่เห็นหน้านี้)</p>${ansCard}
+      <p class="muted">หมดเวลาหรือทุกคนตอบครบแล้ว จอจะเฉลยเอง</p>`;
+    go = ['reveal:' + qi, 'เฉลยเลย'];
+  } else if (st.phase === 'reveal') {
+    const a = (room.answers && room.answers[qi]) || {}, P = room.players || {};
+    const ok = Object.keys(a).filter(u => P[u] && a[u].c === q.a).map(u => ({ name: P[u].name, t: a[u].at - ((room.starts || {})[qi] || 0) })).sort((x, y) => x.t - y.t);
+    body = `${ansCard}<div class="card"><p class="k">ตอบถูก</p><p class="v">${ok.length} จาก ${n} คน</p></div>
+      <div class="card"><p class="k">ตอบถูกเร็วที่สุด ประกาศชื่อได้เลย</p><p class="v">${ok[0] ? esc(ok[0].name) + ` <span style="font-size:16px">(${(ok[0].t / 1000).toFixed(1)} วิ)</span>` : 'ไม่มีคนตอบถูก'}</p></div>`;
+    go = ['board', 'ดูอันดับ'];
+  } else if (st.phase === 'board') {
+    const rows = standings(room, qi).slice(0, 5), last = qi >= Q.length - 1;
+    body = `<p class="muted">อันดับตอนนี้</p><ol class="lst">${rows.map((p, i) => `<li><span class="nm">${i + 1}. ${esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`).join('')}</ol>
+      ${last ? '<p class="muted">นี่คือข้อสุดท้ายแล้ว กดประกาศผลได้เลย</p>' : `<div class="card"><p class="k">ข้อต่อไป (ข้อ ${qi + 2})</p><p class="v" style="font-size:18px">${esc(Q[qi + 1].q)}</p></div>`}`;
+    go = last ? ['final', 'ประกาศผล'] : ['start:' + (qi + 1), 'ข้อต่อไป'];
+  } else {
+    const rows = standings(room, qi).slice(0, 3);
+    body = `<p class="muted">ผู้ชนะ เชิญขึ้นรับรางวัลได้เลย</p><ol class="lst">${rows.map((p, i) => `<li><span class="nm">อันดับ ${i + 1} · ${esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`).join('')}</ol>`;
+  }
+  const menu = `<details class="menu"${menuOpen || (arm && arm.k.startsWith('m-')) ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม</summary><div class="rowb">
+      ${st.phase === 'q' || st.phase === 'reveal' ? btnArm('m-redo', 'เริ่มข้อนี้ใหม่', 'แตะอีกครั้งเพื่อเริ่มข้อ ' + (qi + 1) + ' ใหม่', 'btn ghost') : ''}
+      ${st.phase !== 'lobby' ? btnArm('m-replay', 'กลับไปหน้ารอ (เก็บรายชื่อแขกไว้)', 'แตะอีกครั้ง คะแนนทั้งหมดจะหายไป', 'btn ghost') : ''}
+      ${btnArm('m-wipe', 'ล้างห้องทั้งหมด (ใช้หลังซ้อมเสร็จ)', 'แตะอีกครั้ง แขกและคะแนนทั้งหมดจะหายไป', 'btn warn')}
+      <button class="btn ghost" type="button" data-act="copy">คัดลอกลิงก์จอใหญ่</button><p class="muted" id="cp" style="text-align:center"></p>
+    </div></details>`;
+  paint(app, head + body + menu + (go ? `<button class="btn go" type="button" data-act="${go[0]}"${busy ? ' disabled' : ''}>${busy ? 'กำลังส่ง…' : go[1]}</button>` : ''));
+  tick();
+}
+function btnArm(k, label, sure, cls) {
+  const on = arm && arm.k === k;
+  return `<button class="${cls}${on ? ' sure' : ''}" type="button" data-act="${k}"${on && cls.includes('btn') ? ' style="background:#b02a52;color:#fff"' : ''}>${on ? sure : label}</button>`;
+}
+async function act(k) {
+  const st = room.state;
+  if (k === 'copy') {
+    const url = location.href.replace('host.html', 'screen.html');
+    try { await navigator.clipboard.writeText(url); $('cp').textContent = 'คัดลอกแล้ว ส่งให้คนเปิดโน้ตบุ๊กได้เลย'; } catch (e) { $('cp').textContent = url; }
+    return;
+  }
+  const needsArm = k.startsWith('kick:') || k.startsWith('m-');
+  if (needsArm && !(arm && arm.k === k)) { arm = { k }; setTimeout(() => { if (arm && arm.k === k) { arm = null; render(); } }, 4000); return render(); }
+  arm = null;
+  keepAwake();
+  try {
+    if (k.startsWith('kick:')) return await A.kick(k.slice(5));
+    if (k === 'm-redo') return await A.start(st.qi);
+    if (k === 'm-replay') return await A.replay();
+    if (k === 'm-wipe') return await A.wipe();
+    busy = stKey(st); render();
+    setTimeout(() => { if (busy) { busy = null; render(); } }, 4000);
+    if (k.startsWith('start:')) await A.start(+k.slice(6));
+    else if (k.startsWith('reveal:')) await A.reveal(+k.slice(7));
+    else if (k === 'board') await A.board();
+    else if (k === 'final') await A.final();
+  } catch (e) { busy = null; render(); }
+}
+app.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.menu')) menuOpen = e.target.open; }, true);
+app.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) act(b.dataset.act); });
+
+function tick() {
+  if (!room || !room.state) return;
+  const st = room.state;
+  if (st.phase !== 'q' || typeof st.startAt !== 'number') return;
+  const left = Math.max(0, st.startAt + st.limit - S.now()), n = answeredCount(room, st.qi), p = playerCount(room);
+  const an = $('an'), tl = $('tl'), ab = $('ab');
+  if (an) an.textContent = n;
+  if (tl) tl.textContent = Math.ceil(left / 1000) + ' วิ';
+  if (ab) ab.style.width = (p ? n / p * 100 : 0) + '%';
+  // backup for the big screen: reveal if time is up and the screen hasn't done it
+  const all = p > 0 && n >= p;
+  if (all && !allSince) allSince = Date.now();
+  if (!all) allSince = 0;
+  if ((S.now() > st.startAt + st.limit + 1500 || (all && Date.now() - allSince > 2000)) && revealing !== st.startAt) {
+    revealing = st.startAt;
+    A.reveal(st.qi).catch(() => { revealing = null; });
+  }
+}
+
+openHost().then(h => {
+  S = h.S; Q = h.Q; A = actions(S, Q, h.base);
+  S.onConn(ok => $('off').classList.toggle('on', !ok));
+  S.on(h.base, v => { room = v || {}; render(); });
+  setInterval(tick, 250);
+  keepAwake();
+}).catch(e => paint(app, `<div class="center"><div class="err">${esc(errorText(e))}</div></div>`));
+}
+</script>
+</body>
+</html>
