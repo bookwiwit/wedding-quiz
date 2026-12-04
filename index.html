@@ -61,8 +61,12 @@ function render() {
       <p style="margin:0">คำตอบคือ “${esc(cur.c ? cur.c[a] : '')}”</p></div>
       <p class="muted" style="text-align:center">${qi >= (st.total || 1) - 1 ? 'ข้อสุดท้ายแล้ว ลุ้นผลบนจอใหญ่ได้เลย' : `ตอนนี้อยู่อันดับที่ ${rk} จาก ${rows.length} คน`}</p>`);
   }
-  if (ph === 'board') return paint(app, `<div class="center"><p class="muted">อันดับของคุณ</p><p class="big" style="font-size:80px">${rk}</p>
-    <p class="muted">จาก ${rows.length} คน · ${mr.score.toLocaleString()} คะแนน</p></div>`);
+  if (ph === 'board') {
+    const li = (p, i) => `<li${p.uid === S.uid ? ' class="me"' : ''}><span class="nm">${i + 1}. ${esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`;
+    return paint(app, `<div class="card mycard"><div><p class="k">อันดับของคุณ</p><p class="v">${rk} <span class="muted">จาก ${rows.length} คน</span></p></div><p class="v">${mr.score.toLocaleString()} <span class="muted">คะแนน</span></p></div>
+      <p class="muted">10 อันดับแรกหลังข้อ ${qi + 1}</p>
+      <ol class="lst">${rows.slice(0, 10).map(li).join('')}${rk > 10 ? `<li class="gap">···</li>${li(mr, rk - 1)}` : ''}</ol>`);
+  }
   if ((st.podium || 0) < 3) return paint(app, `<div class="center"><div class="couple">${coupleHTML()}</div><h3>กำลังประกาศผล</h3><p class="muted">ลุ้นไปพร้อมกันบนจอใหญ่เลย</p></div>`);
   return paint(app, `<div class="center"><div class="couple">${coupleHTML()}</div><h3>จบเกมแล้ว</h3><p class="big">อันดับ ${rk}</p>
     <p class="muted">${mr.score.toLocaleString()} คะแนน${rk <= 3 ? '<br>ยินดีด้วย! รอพิธีกรเรียกขึ้นรับรางวัลนะ' : '<br>ขอบคุณที่ร่วมสนุกด้วยกัน'}</p></div>`);
