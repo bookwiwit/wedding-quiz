@@ -20,10 +20,10 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const { C, COL, esc, $, arr, ico, coupleHTML, makeStore, standings, playerCount, paint, errorText } = Quiz;
+const { C, ROOM, COL, esc, $, arr, ico, coupleHTML, makeStore, standings, playerCount, paint, errorText } = Quiz;
 const app = $('app');
 let S = null, room = null, me = null, pending = null, sendErr = null, editing = false;
-const base = `rooms/${C.room}`;
+const base = `rooms/${ROOM}`;
 
 function render() {
   const st = (room && room.state) || { phase: 'lobby' };

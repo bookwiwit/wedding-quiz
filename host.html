@@ -15,16 +15,15 @@
 <div class="offline" id="off">กำลังเชื่อมต่อใหม่…</div>
 <main class="app" id="app"><div class="center"><p class="muted">กำลังเชื่อมต่อ…</p></div></main>
 <script src="config.js"></script>
-<script src="questions.enc.js"></script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-database-compat.js"></script>
 <script src="assets/core.js"></script>
 <script>
 {
-const { C, COL, esc, $, ico, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
+const { C, roomQuery, pickSet, COL, esc, $, ico, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
 const app = $('app');
-let S, Q, A, room = null, busy = null, arm = null, revealing = null, allSince = 0, menuOpen = false;
+let S, Q, A, sets = [], setIdx = 0, room = null, busy = null, arm = null, revealing = null, allSince = 0, menuOpen = false;
 const stKey = st => st ? st.phase + ':' + st.qi + ':' + st.startAt + ':' + (st.podium || 0) : '';
 
 const PH = { lobby: 'รอแขก', q: 'กำลังตอบ', reveal: 'เฉลย', board: 'อันดับ', final: 'จบเกม' };
@@ -38,6 +37,7 @@ function render() {
     const P = (room && room.players) || {};
     const list = Object.keys(P).map(u => ({ u, name: P[u].name, at: P[u].at || 0 })).sort((a, b) => b.at - a.at);
     body = `<div class="card"><p class="k">แขกเข้าห้องแล้ว</p><p class="v">${n} คน</p></div>
+      ${sets.length > 1 ? `<p class="muted">เลือกหมวดคำถามสำหรับรอบนี้</p><div class="sets">${sets.map((x, i) => `<button class="btn ${i === setIdx ? '' : 'ghost'}" type="button" data-act="set:${i}">${esc(x.name)} (${x.q.length} ข้อ)</button>`).join('')}</div>` : ''}
       <p class="muted">ให้แขกสแกน QR บนจอใหญ่ พอคนพร้อมแล้วกดเริ่มได้เลย เกมมีทั้งหมด ${Q.length} ข้อ ข้อละ ${Math.round(st.limit / 1000 || C.seconds)} วินาที</p>
       ${list.length ? `<ul class="lst">${list.map(p => `<li><span class="nm">${esc(p.name)}</span>${btnArm('kick:' + p.u, 'ลบ', 'ยืนยันลบ', 'mini')}</li>`).join('')}</ul>` : ''}`;
     go = ['start:0', 'เริ่มเกม'];
@@ -92,6 +92,7 @@ async function act(k) {
   keepAwake();
   try {
     if (k.startsWith('kick:')) return await A.kick(k.slice(5));
+    if (k.startsWith('set:')) { const i = +k.slice(4); return await A.chooseSet(i, sets[i].q.length); }
     if (k === 'm-redo') return await A.start(st.qi);
     if (k === 'm-replay') return await A.replay();
     if (k === 'm-wipe') return await A.wipe();
@@ -127,9 +128,9 @@ function tick() {
 }
 
 openHost().then(h => {
-  S = h.S; Q = h.Q; A = actions(S, Q, h.base);
+  S = h.S; sets = h.sets; Q = sets[0].q; A = actions(S, { Q: () => Q, set: () => setIdx }, h.base);
   S.onConn(ok => $('off').classList.toggle('on', !ok));
-  S.on(h.base, v => { room = v || {}; render(); });
+  S.on(h.base, v => { room = v || {}; setIdx = pickSet(sets, room); Q = sets[setIdx].q; render(); });
   setInterval(tick, 250);
   keepAwake();
 }).catch(e => paint(app, `<div class="center"><div class="err">${esc(errorText(e))}</div></div>`));

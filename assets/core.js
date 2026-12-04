@@ -82,14 +82,30 @@
     return t ? testStore(t) : firebaseStore();
   }
 
+  // ---------- which room: ?r=practice opens a separate practice room ----------
+  const R = (new URLSearchParams(location.search).get('r') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 30);
+  const ROOM = R || C.room;
+  const roomQuery = extra => { const p = new URLSearchParams(); if (R) p.set('r', R); Object.keys(extra || {}).forEach(k => extra[k] && p.set(k, extra[k])); const q = p.toString(); return q ? '?' + q : ''; };
+
   // ---------- host key, encrypted questions ----------
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  async function decryptQuestions(key) {
-    const E = window.QUIZ_Q, enc = new TextEncoder();
+  function loadQuestionsFile() {
+    return new Promise((ok, bad) => {
+      const el = document.createElement('script');
+      el.src = (R ? `questions-${R}.enc.js` : 'questions.enc.js') + '?v=' + Date.now();
+      el.onload = () => window.QUIZ_Q ? ok(window.QUIZ_Q) : bad(new Error('BAD_KEY'));
+      el.onerror = () => bad(new Error('BAD_KEY'));
+      document.head.appendChild(el);
+    });
+  }
+  async function decryptQuestions(key, E) {
+    const enc = new TextEncoder();
     const base = await crypto.subtle.importKey('raw', enc.encode(key), 'PBKDF2', false, ['deriveKey']);
     const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(E.salt), iterations: 100000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(E.iv) }, k, b64(E.data));
-    return JSON.parse(new TextDecoder().decode(pt));
+    const d = JSON.parse(new TextDecoder().decode(pt));
+    // one plain list of questions, or { sets: [{ name, q: [...] }] } for a room with several categories
+    return Array.isArray(d) ? [{ name: '', q: d }] : d.sets;
   }
   async function dbKey(key) {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('db:' + key));
@@ -99,26 +115,28 @@
   async function openHost() {
     const key = decodeURIComponent(location.hash.slice(1));
     if (!key) throw new Error('NO_KEY');
-    let Q;
-    try { Q = await decryptQuestions(key); } catch (e) { throw new Error('BAD_KEY'); }
+    let sets;
+    try { sets = await decryptQuestions(key, await loadQuestionsFile()); } catch (e) { throw new Error('BAD_KEY'); }
     const S = await makeStore();
-    const dk = await dbKey(key), room = C.room;
+    const dk = await dbKey(key), room = ROOM;
     try { await S.set(`keys/${room}`, dk); } catch (e) { /* already claimed */ }
     try { await S.set(`hosts/${room}/${S.uid}`, dk); } catch (e) { throw new Error('KEY_MISMATCH'); }
     const base = `rooms/${room}`;
     const st = await S.get(`${base}/state`);
-    if (!st) await S.set(`${base}/state`, lobbyState(Q));
-    return { S, Q, base };
+    if (!st) await S.set(`${base}/state`, lobbyState(sets[0].q, 0));
+    return { S, sets, base };
   }
   const limitMs = () => Math.round((C.seconds || 20) * 1000);
-  const lobbyState = Q => ({ phase: 'lobby', qi: 0, qid: '0', limit: limitMs(), total: Q.length });
+  const lobbyState = (Q, set) => ({ phase: 'lobby', qi: 0, qid: '0', limit: limitMs(), total: Q.length, set: set || 0 });
+  // the question list for the category picked in the room's state
+  const pickSet = (sets, room) => { const i = (room && room.state && room.state.set) || 0; return sets[i] ? i : 0; };
 
-  // ---------- game actions (host devices only) ----------
-  const actions = (S, Q, base) => ({
+  // ---------- game actions (host devices only); H.Q() and H.set() give the current category ----------
+  const actions = (S, H, base) => ({
     start(qi) {
-      const q = Q[qi];
+      const Q = H.Q(), q = Q[qi];
       return S.update(base, {
-        state: { phase: 'q', qi, qid: String(qi), startAt: S.TS, limit: limitMs(), total: Q.length },
+        state: { phase: 'q', qi, qid: String(qi), startAt: S.TS, limit: limitMs(), total: Q.length, set: H.set() },
         ['starts/' + qi]: S.TS,
         cur: { qi, q: q.q, c: q.c },
         ['answers/' + qi]: null,
@@ -126,14 +144,15 @@
       });
     },
     async reveal(qi) {
-      await S.set(`${base}/reveal/${qi}`, Q[qi].a);
+      await S.set(`${base}/reveal/${qi}`, H.Q()[qi].a);
       return S.tx(`${base}/state`, cur => (cur && cur.phase === 'q' && cur.qi === qi) ? Object.assign({}, cur, { phase: 'reveal' }) : undefined);
     },
     board: () => S.update(base, { 'state/phase': 'board' }),
     final: () => S.update(base, { 'state/phase': 'final', 'state/podium': 0 }),
     podium: n => S.update(base, { 'state/podium': n }),
-    replay: () => S.update(base, { state: lobbyState(Q), answers: null, reveal: null, starts: null, cur: null }),
-    wipe: () => S.update(base, { state: lobbyState(Q), answers: null, reveal: null, starts: null, cur: null, players: null }),
+    chooseSet: (i, total) => S.update(base, { 'state/set': i, 'state/total': total }),
+    replay: () => S.update(base, { state: lobbyState(H.Q(), H.set()), answers: null, reveal: null, starts: null, cur: null }),
+    wipe: () => S.update(base, { state: lobbyState(H.Q(), H.set()), answers: null, reveal: null, starts: null, cur: null, players: null }),
     kick: uid => S.update(base, { ['players/' + uid]: null })
   });
 
@@ -182,5 +201,5 @@
     return 'เชื่อมต่อไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง (' + code + ')';
   }
 
-  window.Quiz = { C, COL, esc, $, arr, ico, heart, coupleHTML, makeStore, openHost, actions, standings, answeredCount, playerCount, keepAwake, paint, errorText, limitMs };
+  window.Quiz = { C, ROOM, roomQuery, pickSet, COL, esc, $, arr, ico, heart, coupleHTML, makeStore, openHost, actions, standings, answeredCount, playerCount, keepAwake, paint, errorText, limitMs };
 })();

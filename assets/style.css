@@ -49,6 +49,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .mycard{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.mycard .muted{font:400 14px "Noto Sans Thai",sans-serif}
 .mini{border:0;background:none;color:var(--soft);font-size:14px;min-height:36px;padding:0 10px;border-radius:999px;cursor:pointer;flex:none}
 .mini.sure{background:#b02a52;color:#fff}
+.sets{display:flex;flex-direction:column;gap:8px}
 .go{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));margin-top:auto;min-height:68px;font-size:21px;border-radius:20px;box-shadow:0 10px 24px -12px #a34a63}
 details.menu{background:var(--card);border-radius:16px;padding:4px 14px}
 details.menu summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--soft)}

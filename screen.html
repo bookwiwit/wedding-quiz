@@ -16,7 +16,6 @@
 <div class="screen"><div class="stage"><div class="hin" id="host"><p class="msg">กำลังเชื่อมต่อ…</p></div></div></div>
 <button class="btn ghost fs" id="fs" type="button">เต็มจอ</button>
 <script src="config.js"></script>
-<script src="questions.enc.js"></script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-database-compat.js"></script>
@@ -24,15 +23,15 @@
 <script src="assets/core.js"></script>
 <script>
 {
-const { C, COL, esc, $, ico, coupleHTML, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
+const { C, roomQuery, pickSet, COL, esc, $, ico, coupleHTML, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
 const el = $('host');
-let S, Q, A, room = null, revealing = null, allSince = 0;
+let S, Q, A, sets = [], setIdx = 0, room = null, revealing = null, allSince = 0;
 const seen = new Map();
 
 const test = new URLSearchParams(location.search).get('test');
-const guestURL = location.origin + location.pathname.replace(/[^/]*$/, '') + (test ? '?test=' + encodeURIComponent(test) : '');
+const guestURL = location.origin + location.pathname.replace(/[^/]*$/, '') + roomQuery({ test });
 const QR = (() => { const q = qrcode(0, 'M'); q.addData(guestURL); q.make(); return q.createSvgTag({ scalable: true, margin: 0 }); })();
-const shortURL = guestURL.replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/\?.*$/, '');
+const shortURL = guestURL.replace(/^https?:\/\//, '').replace(/[?&]test=[^&]*/, '').replace(/\/(\?|$)/, '$1');
 
 function render() {
   const st = (room && room.state) || { phase: 'lobby' }, qi = st.qi, n = playerCount(room);
@@ -41,7 +40,7 @@ function render() {
     const list = Object.keys(P).map(u => ({ u, name: P[u].name, at: P[u].at || 0 })).sort((a, b) => b.at - a.at);
     list.forEach(p => { if (!seen.has(p.u)) seen.set(p.u, now); });
     return paint(el, `<div class="lobby"><div><p class="hs" style="text-align:center;margin-bottom:1.2cqw">สแกนเพื่อร่วมสนุก</p><div class="qr">${QR}</div><p class="url">${esc(shortURL)}</p></div>
-      <div><div class="couple">${coupleHTML()}</div><p class="count"><b>${n}</b> คนพร้อมเล่นแล้ว</p>
+      <div><div class="couple">${coupleHTML()}</div>${sets.length > 1 ? `<p class="hs" style="margin-top:1cqw">หมวด: <b>${esc(sets[setIdx].name)}</b> · ${Q.length} ข้อ</p>` : ''}<p class="count"><b>${n}</b> คนพร้อมเล่นแล้ว</p>
       <div class="chips">${list.map(p => `<span class="chip${now - seen.get(p.u) < 1500 ? ' new' : ''}">${esc(p.name)}</span>`).join('')}</div></div></div>`);
   }
   const q = Q[qi];
@@ -104,9 +103,9 @@ document.addEventListener('fullscreenchange', () => { $('fs').style.display = do
 let idle; document.addEventListener('mousemove', () => { document.body.classList.remove('hide-cursor'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('hide-cursor'), 3000); });
 
 openHost().then(h => {
-  S = h.S; Q = h.Q; A = actions(S, Q, h.base);
+  S = h.S; sets = h.sets; Q = sets[0].q; A = actions(S, { Q: () => Q, set: () => setIdx }, h.base);
   S.onConn(ok => $('off').classList.toggle('on', !ok));
-  S.on(h.base, v => { room = v || {}; render(); });
+  S.on(h.base, v => { room = v || {}; setIdx = pickSet(sets, room); Q = sets[setIdx].q; render(); });
   setInterval(tick, 200);
   keepAwake();
 }).catch(e => paint(el, `<p class="msg">${esc(errorText(e))}</p>`));
