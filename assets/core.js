@@ -174,7 +174,11 @@
     if (m === 'NO_CONFIG') return 'ยังไม่ได้ใส่ค่า Firebase ในไฟล์ config.js';
     if (m === 'NO_KEY' || m === 'BAD_KEY') return 'ลิงก์นี้ไม่ถูกต้อง ลองเปิดจากลิงก์ที่ได้รับอีกครั้ง';
     if (m === 'KEY_MISMATCH') return 'รหัสในลิงก์ไม่ตรงกับห้องนี้';
-    return 'เชื่อมต่อไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง';
+    const code = (e && (e.code || e.message)) || 'unknown';
+    if (/operation-not-allowed|admin-restricted/.test(code)) return 'ยังไม่ได้เปิดการล็อกอินแบบ Anonymous ใน Firebase (' + code + ')';
+    if (/api-key|API key/i.test(code)) return 'ค่า apiKey ใน config.js ไม่ถูกต้อง (' + code + ')';
+    if (/network/i.test(code)) return 'อินเทอร์เน็ตมีปัญหา ลองรีเฟรชอีกครั้ง (' + code + ')';
+    return 'เชื่อมต่อไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง (' + code + ')';
   }
 
   window.Quiz = { C, COL, esc, $, arr, ico, heart, coupleHTML, makeStore, openHost, actions, standings, answeredCount, playerCount, keepAwake, paint, errorText, limitMs };
