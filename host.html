@@ -25,7 +25,7 @@
 const { C, COL, esc, $, ico, openHost, actions, standings, answeredCount, playerCount, paint, errorText, keepAwake } = Quiz;
 const app = $('app');
 let S, Q, A, room = null, busy = null, arm = null, revealing = null, allSince = 0, menuOpen = false;
-const stKey = st => st ? st.phase + ':' + st.qi + ':' + st.startAt : '';
+const stKey = st => st ? st.phase + ':' + st.qi + ':' + st.startAt + ':' + (st.podium || 0) : '';
 
 const PH = { lobby: 'รอแขก', q: 'กำลังตอบ', reveal: 'เฉลย', board: 'อันดับ', final: 'จบเกม' };
 function render() {
@@ -52,15 +52,19 @@ function render() {
     const ok = Object.keys(a).filter(u => P[u] && a[u].c === q.a).map(u => ({ name: P[u].name, t: a[u].at - ((room.starts || {})[qi] || 0) })).sort((x, y) => x.t - y.t);
     body = `${ansCard}<div class="card"><p class="k">ตอบถูก</p><p class="v">${ok.length} จาก ${n} คน</p></div>
       <div class="card"><p class="k">ตอบถูกเร็วที่สุด ประกาศชื่อได้เลย</p><p class="v">${ok[0] ? esc(ok[0].name) + ` <span style="font-size:16px">(${(ok[0].t / 1000).toFixed(1)} วิ)</span>` : 'ไม่มีคนตอบถูก'}</p></div>`;
-    go = ['board', 'ดูอันดับ'];
+    const lastQ = qi >= Q.length - 1;
+    if (lastQ) body += '<p class="muted">ข้อสุดท้ายแล้ว กดประกาศผลเพื่อเข้าสู่โพเดียมได้เลย (ข้ามตารางอันดับ จะได้ลุ้นกัน)</p>';
+    go = lastQ ? ['final', 'ประกาศผล'] : ['board', 'ดูอันดับ'];
   } else if (st.phase === 'board') {
-    const rows = standings(room, qi).slice(0, 5), last = qi >= Q.length - 1;
+    const rows = standings(room, qi).slice(0, 10), last = qi >= Q.length - 1;
     body = `<p class="muted">อันดับตอนนี้</p><ol class="lst">${rows.map((p, i) => `<li><span class="nm">${i + 1}. ${esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`).join('')}</ol>
       ${last ? '<p class="muted">นี่คือข้อสุดท้ายแล้ว กดประกาศผลได้เลย</p>' : `<div class="card"><p class="k">ข้อต่อไป (ข้อ ${qi + 2})</p><p class="v" style="font-size:18px">${esc(Q[qi + 1].q)}</p></div>`}`;
     go = last ? ['final', 'ประกาศผล'] : ['start:' + (qi + 1), 'ข้อต่อไป'];
   } else {
-    const rows = standings(room, qi).slice(0, 3);
-    body = `<p class="muted">ผู้ชนะ เชิญขึ้นรับรางวัลได้เลย</p><ol class="lst">${rows.map((p, i) => `<li><span class="nm">อันดับ ${i + 1} · ${esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`).join('')}</ol>`;
+    const rows = standings(room, qi).slice(0, 3), pod = st.podium || 0;
+    body = `<p class="muted">${pod < 3 ? 'เปิดทีละอันดับ จาก 3 ไป 1 (ชื่อที่จะเปิดต่อไปมีตัวหนาไว้ให้อ่าน)' : 'ประกาศครบแล้ว เชิญผู้ชนะขึ้นรับรางวัลได้เลย'}</p>
+      <ol class="lst">${rows.map((p, i) => `<li><span class="nm">อันดับ ${i + 1} · ${i === 2 - pod ? '<b>' + esc(p.name) + '</b>' : esc(p.name)}</span><b>${p.score.toLocaleString()}</b></li>`).join('')}</ol>`;
+    if (pod < 3) go = ['pod:' + (pod + 1), 'เปิดอันดับ ' + (3 - pod)];
   }
   const menu = `<details class="menu"${menuOpen || (arm && arm.k.startsWith('m-')) ? ' open' : ''}><summary>ตัวเลือกเพิ่มเติม</summary><div class="rowb">
       ${st.phase === 'q' || st.phase === 'reveal' ? btnArm('m-redo', 'เริ่มข้อนี้ใหม่', 'แตะอีกครั้งเพื่อเริ่มข้อ ' + (qi + 1) + ' ใหม่', 'btn ghost') : ''}
@@ -97,6 +101,7 @@ async function act(k) {
     else if (k.startsWith('reveal:')) await A.reveal(+k.slice(7));
     else if (k === 'board') await A.board();
     else if (k === 'final') await A.final();
+    else if (k.startsWith('pod:')) await A.podium(+k.slice(4));
   } catch (e) { busy = null; render(); }
 }
 app.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.menu')) menuOpen = e.target.open; }, true);

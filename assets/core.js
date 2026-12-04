@@ -130,7 +130,8 @@
       return S.tx(`${base}/state`, cur => (cur && cur.phase === 'q' && cur.qi === qi) ? Object.assign({}, cur, { phase: 'reveal' }) : undefined);
     },
     board: () => S.update(base, { 'state/phase': 'board' }),
-    final: () => S.update(base, { 'state/phase': 'final' }),
+    final: () => S.update(base, { 'state/phase': 'final', 'state/podium': 0 }),
+    podium: n => S.update(base, { 'state/podium': n }),
     replay: () => S.update(base, { state: lobbyState(Q), answers: null, reveal: null, starts: null, cur: null }),
     wipe: () => S.update(base, { state: lobbyState(Q), answers: null, reveal: null, starts: null, cur: null, players: null }),
     kick: uid => S.update(base, { ['players/' + uid]: null })

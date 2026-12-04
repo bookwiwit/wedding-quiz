@@ -65,13 +65,19 @@ function render() {
   const rows = standings(room, qi);
   if (st.phase === 'board') {
     const row = (p, i) => `<div class="row"><span class="r">${i + 1}</span><span class="nm">${esc(p.name)}</span><span class="g">${p.gain ? '+' + p.gain : ''}</span><span class="s">${p.score.toLocaleString()}</span></div>`;
+    const top = rows.slice(0, 10);
     return paint(el, `<div class="htop"><span>อันดับหลังข้อ ${qi + 1}</span><span>${qi < Q.length - 1 ? 'เหลืออีก ' + (Q.length - 1 - qi) + ' ข้อ' : 'ข้อสุดท้ายแล้ว'}</span></div>
-      <h2 class="hq" style="color:var(--rose)">ใครนำอยู่ตอนนี้</h2><div class="mid"><div class="board">${rows.slice(0, 5).map(row).join('') || '<p class="msg">ยังไม่มีผู้เล่น</p>'}</div></div>`);
+      <h2 class="hq" style="color:var(--rose)">10 อันดับแรกตอนนี้</h2><div class="mid">${top.length ? `<div class="board10"><div>${top.slice(0, 5).map(row).join('')}</div><div>${top.slice(5).map((p, i) => row(p, i + 5)).join('')}</div></div>` : '<p class="msg">ยังไม่มีผู้เล่น</p>'}</div>`);
   }
-  const H = [100, 74, 54], M = ['#e9c46a', '#ffffff', '#e7b19a'];
-  return paint(el, `<h2 class="hq" style="color:var(--rose)">${esc(C.thanks || 'ขอบคุณที่มาร่วมงาน')}</h2>
-    <div class="couple" style="justify-content:center;font-size:3.4cqw">${coupleHTML()}</div>
-    <div class="podium">${[1, 0, 2].map(k => { const p = rows[k]; if (!p) return '<div class="pod"></div>'; return `<div class="pod"><div class="nm">${esc(p.name)}</div><div class="s">${p.score.toLocaleString()} คะแนน</div><div class="blk" style="height:${H[k] * 0.22}cqw;background:${M[k]}">${k + 1}</div></div>`; }).join('')}</div>`);
+  // podium: the MC opens 3rd, then 2nd, then 1st
+  const pod = st.podium || 0, H = [22, 16, 11.5], M = ['#e9c46a', '#e4e6ee', '#e7b19a'];
+  const open = k => pod >= 3 - k;
+  const done = pod >= 3;
+  return paint(el, `<h2 class="hq" style="color:var(--rose)">${done ? esc(C.thanks || 'ขอบคุณที่มาร่วมงาน') : 'ประกาศผลผู้ชนะ'}</h2>
+    <div class="couple" style="justify-content:center;font-size:3.2cqw">${coupleHTML()}</div>
+    <div class="podium">${[1, 0, 2].map(k => { const p = rows[k], on = p && open(k);
+      return `<div class="pod${on ? ' on' : ''}${on && k === 0 ? ' first' : ''}"><div class="who"><div class="medal" style="background:${M[k]}">${k + 1}</div><div class="nm">${on ? esc(p.name) : '?'}</div><div class="s">${on ? p.score.toLocaleString() + ' คะแนน' : '&nbsp;'}</div></div><div class="blk" style="height:${H[k]}cqw;background:${M[k]}">${k + 1}</div></div>`; }).join('')}</div>
+    ${done ? '<div class="confetti" aria-hidden="true">' + Array.from({ length: 46 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${((i * 53) % 40) / 10}s;animation-duration:${4 + (i % 5) * .7}s;background:${['#e9c46a', '#e8708f', '#ffffff', '#b76e79', '#f6b8c8'][i % 5]}"></i>`).join('') + '</div>' : ''}`);
 }
 
 function tick() {

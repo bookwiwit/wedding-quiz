@@ -85,7 +85,18 @@ details.menu .rowb{display:flex;flex-direction:column;gap:8px;padding:6px 0 14px
 .row{display:grid;grid-template-columns:4cqw minmax(0,1fr) auto 12cqw;align-items:center;gap:1.5cqw;padding:1cqw 1.8cqw;border-radius:1cqw;background:#ffffffa6;font-size:2.2cqw}
 .row .r{font-family:Mitr,sans-serif;font-weight:500}.row .g{font-size:.75em;color:#23775a;white-space:nowrap}.row .s{font-family:Mitr,sans-serif;font-weight:500;text-align:right}
 .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.podium{display:flex;align-items:flex-end;justify-content:center;gap:1.8cqw;flex:1}
+.board10{display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw;width:92cqw}.board10>div{display:flex;flex-direction:column;gap:.8cqw}
+.board10 .row{font-size:1.9cqw;padding:.8cqw 1.4cqw;grid-template-columns:3.4cqw minmax(0,1fr) auto 9cqw}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:1.8cqw;flex:1;position:relative;z-index:1}
+.pod .who{display:flex;flex-direction:column;align-items:center;margin-bottom:.8cqw}
+.medal{width:4.4cqw;height:4.4cqw;border-radius:50%;display:grid;place-items:center;font:600 2.2cqw Mitr,sans-serif;color:#4a1628;box-shadow:0 .3cqw .9cqw -.3cqw #b76e79;margin-bottom:.6cqw;opacity:.35;transition:opacity .5s}
+.pod .nm{color:var(--soft)}
+.pod.on .medal{opacity:1}.pod.on .nm{color:var(--ink);animation:rise .7s cubic-bezier(.2,1.4,.4,1)}.pod.on .s{animation:rise .7s .1s both}
+.pod.first .nm{font-size:3.2cqw;color:var(--rose)}
+@keyframes rise{from{transform:translateY(1.5cqw) scale(.85);opacity:0}}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.confetti i{position:absolute;top:-3cqw;width:1cqw;height:1.4cqw;border-radius:.2cqw;opacity:.9;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(62cqw) rotate(540deg)}}
 .pod{width:19cqw;text-align:center}
 .pod .nm{font:500 2.6cqw Mitr,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pod .s{font-size:1.6cqw;color:var(--soft);margin-bottom:.8cqw}
@@ -93,4 +104,4 @@ details.menu .rowb{display:flex;flex-direction:column;gap:8px;padding:6px 0 14px
 .fs{position:fixed;right:14px;bottom:14px;z-index:5;width:auto;min-height:40px;font-size:14px;opacity:.85}
 .hide-cursor{cursor:none}
 .msg{font-size:2.4cqw;text-align:center;margin:auto;max-width:70cqw}
-@media(prefers-reduced-motion:reduce){.chip.new{animation:none}.bar i,.tile,.pbar i{transition:none}}
+@media(prefers-reduced-motion:reduce){.confetti{display:none}.pod.on .nm,.pod.on .s{animation:none}.chip.new{animation:none}.bar i,.tile,.pbar i{transition:none}}
