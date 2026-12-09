@@ -80,7 +80,8 @@ function joinView() {
       <label for="nm">ชื่อที่จะขึ้นบนจอใหญ่</label>
       <input id="nm" maxlength="20" placeholder="เช่น ป้าแดง หรือ ทีมเพื่อนเจ้าสาว" value="${me ? esc(me.name) : ''}" required>
       <button class="btn" type="submit" id="jb">${me ? 'บันทึกชื่อ' : 'เข้าร่วมเกม'}</button>
-      <p class="muted" id="jerr" style="text-align:center"></p>
+      <p class="muted" id="jerr" style="text-align:center" aria-live="polite"></p>
+      ${Quiz.inAppBrowser() ? '<p class="muted" style="text-align:center;font-size:13px">ถ้าเปิดจาก LINE หรือ Facebook แล้วเข้าไม่ได้ ให้กด ⋯ แล้วเลือกเปิดใน Chrome หรือ Safari</p>' : ''}
     </form>`;
 }
 function bindJoin() {
@@ -88,11 +89,17 @@ function bindJoin() {
     e.preventDefault();
     const name = $('nm').value.trim().replace(/\s+/g, ' ').slice(0, 20);
     if (!name) return;
-    $('jb').disabled = true;
+    $('jb').disabled = true; $('jb').textContent = 'กำลังเข้าห้อง…'; $('jerr').textContent = '';
+    // a write waits silently while offline, so tell the guest if it takes too long
+    const slow = setTimeout(() => { if ($('jerr')) $('jerr').textContent = 'ยังส่งชื่อไม่ได้ อินเทอร์เน็ตอาจไม่เสถียร ลองสลับไปใช้ 4G/5G หรือ Wi-Fi อีกตัว' + (Quiz.inAppBrowser() ? ' หรือกด ⋯ แล้วเลือกเปิดใน Chrome/Safari' : ''); }, 6000);
     try {
       await S.set(`${base}/players/${S.uid}`, me ? { name, at: me.at || 0 } : { name, at: S.TS });
-      editing = false; render();
-    } catch (err) { $('jb').disabled = false; $('jerr').textContent = 'บันทึกไม่สำเร็จ ลองอีกครั้ง'; }
+      clearTimeout(slow); editing = false; render();
+    } catch (err) {
+      clearTimeout(slow);
+      if ($('jb')) { $('jb').disabled = false; $('jb').textContent = me ? 'บันทึกชื่อ' : 'เข้าร่วมเกม'; }
+      if ($('jerr')) $('jerr').textContent = 'เข้าห้องไม่สำเร็จ ลองเปลี่ยนชื่อให้สั้นลงแล้วกดอีกครั้ง (' + (err.code || err.message || 'error') + ')';
+    }
   });
 }
 function bindRename() { $('rename').addEventListener('click', () => { editing = true; render(); }); }
@@ -116,7 +123,7 @@ function tick() {
 
 makeStore().then(store => {
   S = store;
-  S.onConn(ok => $('off').classList.toggle('on', !ok));
+  Quiz.watchConn(S, $('off'));
   S.on(base, v => { room = v || {}; render(); });
   setInterval(tick, 200);
 }).catch(e => paint(app, `<div class="center"><div class="err">${esc(errorText(e))}</div></div>`));

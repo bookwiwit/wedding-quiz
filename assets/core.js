@@ -189,6 +189,13 @@
   // only touch the DOM when the markup really changed
   function paint(el, html) { if (el.__h !== html) { el.__h = html; el.innerHTML = html; return true; } return false; }
 
+  // show the "reconnecting" bar only when the connection has really been gone for a while
+  function watchConn(S, el) {
+    let t = null;
+    S.onConn(ok => { clearTimeout(t); if (ok) el.classList.remove('on'); else t = setTimeout(() => el.classList.add('on'), 3000); });
+  }
+  const inAppBrowser = () => /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MessengerForiOS|KAKAOTALK/i.test(navigator.userAgent || '');
+
   function errorText(e) {
     const m = e && e.message;
     if (m === 'NO_CONFIG') return 'ยังไม่ได้ใส่ค่า Firebase ในไฟล์ config.js';
@@ -201,5 +208,5 @@
     return 'เชื่อมต่อไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง (' + code + ')';
   }
 
-  window.Quiz = { C, ROOM, roomQuery, pickSet, COL, esc, $, arr, ico, heart, coupleHTML, makeStore, openHost, actions, standings, answeredCount, playerCount, keepAwake, paint, errorText, limitMs };
+  window.Quiz = { watchConn, inAppBrowser, C, ROOM, roomQuery, pickSet, COL, esc, $, arr, ico, heart, coupleHTML, makeStore, openHost, actions, standings, answeredCount, playerCount, keepAwake, paint, errorText, limitMs };
 })();

@@ -104,7 +104,7 @@ let idle; document.addEventListener('mousemove', () => { document.body.classList
 
 openHost().then(h => {
   S = h.S; sets = h.sets; Q = sets[0].q; A = actions(S, { Q: () => Q, set: () => setIdx }, h.base);
-  S.onConn(ok => $('off').classList.toggle('on', !ok));
+  Quiz.watchConn(S, $('off'));
   S.on(h.base, v => { room = v || {}; setIdx = pickSet(sets, room); Q = sets[setIdx].q; render(); });
   setInterval(tick, 200);
   keepAwake();
